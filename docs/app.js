@@ -21,6 +21,9 @@ function sv(tag, attrs, ...kids) {
 }
 const css = v => getComputedStyle(document.documentElement).getPropertyValue(v).trim();
 const NOTA_DISS = "* Quota delle corse con ritardi di almeno 15’ o soppressioni parziali o totali (in linea con la metodologia applicata per il “bonus pendolari”)";
+/* Principali scioperi del periodo analizzato: da aggiornare a mano, un testo unico (anche vuoto "" per non mostrare la nota) */
+const SCIOPERI = "20-21 novembre 2026; 3-4 dicembre 2026";
+const notaScioperi = () => SCIOPERI ? el("p", { class: "fonte" }, el("strong", { text: "Principali scioperi del periodo analizzato: " }), SCIOPERI) : null;
 const FONTE = "elaborazione su dati ViaggiaTreno (portale Trenitalia)";
 const FONT = '"Rethink Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif';
 const nf1 = new Intl.NumberFormat("it-IT", { minimumFractionDigits: 1, maximumFractionDigits: 1 });
@@ -235,13 +238,14 @@ function barreOrizzontali(plot, righe) {
 /* ---------- mappa di calore giorno e ora ---------- */
 function mappaCalore(plot, o) {
   plot.replaceChildren();
-  const ore = o.ore, W = Math.max(300, plot.clientWidth || 640), L = 38, R = 6, T = 6, B = 26, rh = 30, H = T + B + rh * 7;
+  const ore = o.ore, W = Math.max(300, plot.clientWidth || 640), L = 38, R = 6, T = 6, B = 46, rh = 30, H = T + B + rh * 7;
   const cw = (W - L - R) / ore.length;
   const svg = sv("svg", { viewBox: `0 0 ${W} ${H}`, role: "img", "aria-label": o.aria || "", style: "display:block;width:100%;height:auto" });
   const vmax = Math.max(10, ...o.celle.filter(x => x.effettuate >= o.minimo).map(x => x.pct_ritardi_5 || 0));
   const mappa = new Map(o.celle.map(x => [x.dow + "-" + x.ora, x]));
   o.giorni.forEach((nome, i) => svg.append(sv("text", { x: L - 6, y: T + i * rh + rh / 2 + 4, "text-anchor": "end", class: "cat" }, NOMI_CORTI[nome] || nome)));
   ore.forEach((h, j) => { if (cw >= 26 || j % 2 === 0) svg.append(sv("text", { x: L + j * cw + cw / 2, y: H - B + 16, "text-anchor": "middle" }, String(h))); });
+  svg.append(sv("text", { x: L + (W - L - R) / 2, y: H - 6, "text-anchor": "middle", style: "font-weight:600" }, "Fascia oraria"));
   o.giorni.forEach((nome, i) => ore.forEach((h, j) => {
     const cella = mappa.get(i + "-" + h), x = L + j * cw, y = T + i * rh;
     const ok = cella && cella.effettuate >= o.minimo;
@@ -326,6 +330,7 @@ function scheda(box, o) {
   const card = el("article", { class: "card", id: o.id },
     el("h3", { text: o.titolo }), o.desc ? el("p", { class: "desc", text: o.desc }) : null,
     o.controlli || null, leg, plot, wrap, btn,
+    o.scioperi ? notaScioperi() : null,
     el("p", { class: "fonte" }, el("strong", { text: "Fonte: " }), FONTE));
   box.append(card);
   const disegnaTabella = () => wrap.replaceChildren(tabellaEl(o.tabella(), statoOrd, disegnaTabella));
@@ -530,17 +535,33 @@ function disegnaPeriodo() {
   kpi.append(el("p", { class: "fonte" }, NOTA_DISS,
     T.stimate ? [el("br"), el("em", { text: `Di cui con ritardo stimato dall’ultimo rilevamento: ${f0(T.stimate)} (vedi Metodologia)` })] : null,
     T.nd ? [el("br"), `Corse non classificabili (dato non disponibile): ${f0(T.nd)}. Sono escluse dai calcoli`] : null));
+  kpi.append(notaScioperi());
+
+  /* pulsanti di periodo, propri di andamento, direttrici e fasce orarie */
+  const suff = tipoGiorni === "lav" ? "_lav" : tipoGiorni === "we" ? "_we" : "";
+  const blocco = k => D.periodi[k + suff] || D.periodi[k];
+  const pulsantiPeriodo = (iniziale, alCambio) => {
+    const g = el("div", { class: "seg", role: "group", "aria-label": "Periodo" });
+    PERIODI.forEach(([k, t]) => {
+      const b = el("button", { type: "button", "aria-pressed": String(k === iniziale), text: t });
+      b.addEventListener("click", () => { [...g.children].forEach(x => x.setAttribute("aria-pressed", String(x === b))); alCambio(k); });
+      g.append(b);
+    });
+    return el("div", { class: "controls" }, g);
+  };
 
   /* andamento giornaliero */
-  const gg = P.giorni;
-  scheda(ids[0], {
-    id: "g-andamento", chiave: "andamento", titolo: "Percentuale di corse in ritardo e soppresse, per giorno", legenda: true,
-    desc: "Ogni punto rappresenta un singolo giorno; il punto vuoto indica il giorno in corso, ancora incompleto." + (gg.some(g => g.senza_dati) ? " Gli spazi senza linea sono giorni senza dati (raccolta interrotta)." : "") + " I ritardi sono calcolati sul totale delle corse effettuate; le soppressioni, sul totale delle corse programmate (cliccando su ciascun indicatore è possibile selezionarlo o deselezionarlo).",
-    disegna: plot => lineaAndamento(plot, gg),
+  let perAnd = periodo;
+  const ggDel = () => blocco(perAnd).giorni;
+  let scAnd;
+  scAnd = scheda(ids[0], {
+    id: "g-andamento", chiave: "andamento", titolo: "Percentuale di corse in ritardo e soppresse, per giorno", legenda: true, scioperi: true, controlli: pulsantiPeriodo(perAnd, k => { perAnd = k; scAnd.rifai(); }),
+    desc: "Ogni punto rappresenta un singolo giorno; il punto vuoto indica il giorno in corso, ancora incompleto." + (blocco("tutto").giorni.some(g => g.senza_dati) ? " Gli spazi senza linea sono giorni senza dati (raccolta interrotta)." : "") + " I ritardi sono calcolati sul totale delle corse effettuate; le soppressioni, sul totale delle corse programmate (cliccando su ciascun indicatore è possibile selezionarlo o deselezionarlo).",
+    disegna: plot => lineaAndamento(plot, ggDel()),
     tabella: () => ({
-      ordina: true, chiavi: gg.map(g => g.data),
+      ordina: true, chiavi: ggDel().map(g => g.data),
       head: ["Giorno", "Corse programmate", "Effettuate", "Soppresse", "Soppresse in parte", "Ritardi di almeno 5’", "% almeno 5’", "Ritardi di almeno 15’", "% almeno 15’", "Ritardo medio (’)"],
-      rows: gg.map(g => g.senza_dati ? [dm(g.data) + " (nessun dato)", "-", "-", "-", "-", "-", "-", "-", "-", "-"] : [dm(g.data) + (g.parziale ? " (in corso)" : ""), f0(g.programmate), f0(g.effettuate), f0(g.soppresse), f0(g.sopp_parziali), f0(g.n_ritardi_5), fp(g.pct_ritardi_5), f0(g.n_ritardi_15), fp(g.pct_ritardi_15), f1(g.ritardo_medio)])
+      rows: ggDel().map(g => g.senza_dati ? [dm(g.data) + " (nessun dato)", "-", "-", "-", "-", "-", "-", "-", "-", "-"] : [dm(g.data) + (g.parziale ? " (in corso)" : ""), f0(g.programmate), f0(g.effettuate), f0(g.soppresse), f0(g.sopp_parziali), f0(g.n_ritardi_5), fp(g.pct_ritardi_5), f0(g.n_ritardi_15), fp(g.pct_ritardi_15), f1(g.ritardo_medio)])
     })
   });
 
@@ -556,19 +577,6 @@ function disegnaPeriodo() {
       rows: dw.map(d => [d.nome, f0(d.giorni_osservati), f0(d.programmate), fp(d.pct_ritardi_5), fp(d.pct_ritardi_15), fp(d.pct_soppresse), fp(d.pct_sopp_parziali), f1(d.ritardo_medio)])
     })
   });
-
-  /* pulsanti di periodo, propri di direttrici e fasce orarie */
-  const suff = tipoGiorni === "lav" ? "_lav" : tipoGiorni === "we" ? "_we" : "";
-  const blocco = k => D.periodi[k + suff] || D.periodi[k];
-  const pulsantiPeriodo = (iniziale, alCambio) => {
-    const g = el("div", { class: "seg", role: "group", "aria-label": "Periodo" });
-    PERIODI.forEach(([k, t]) => {
-      const b = el("button", { type: "button", "aria-pressed": String(k === iniziale), text: t });
-      b.addEventListener("click", () => { [...g.children].forEach(x => x.setAttribute("aria-pressed", String(x === b))); alCambio(k); });
-      g.append(b);
-    });
-    return el("div", { class: "controls" }, g);
-  };
 
   /* direttrici */
   let perDir = periodo;
@@ -660,7 +668,7 @@ function disegnaDati() {
       el("li", null, el("a", { href: "dati/riepilogo.json", text: "riepilogo.json" }), ": gli indicatori calcolati, usati da questa pagina.")),
     el("details", null,
       el("summary", { text: files.length === 1 ? "File giornalieri (ultimo giorno)" : "File giornalieri (ultimi " + files.length + " giorni)" }),
-      el("div", { class: "files" }, files.slice().reverse().map(d => el("div", null, el("a", { href: `dati/corse/${d}.csv`, text: d + ".csv" })))),
+      el("div", { class: "files" }, files.map(d => el("div", null, el("a", { href: `dati/corse/${d}.csv`, text: d + ".csv" })))),
       el("p", { class: "fonte" }, el("strong", { text: "Nota: " }), "i dati dal 19 al 21 novembre 2026 sono parziali (il 19 e il 20 solo Bergamo; il 21 tutte e tre le stazioni, ma Treviglio e Ponte San Pietro da metà mattina). Il monitoraggio completo è attivo dal 22 novembre 2026."),
       el("p", { class: "fonte" }, el("strong", { text: "Colonne principali: " }), "data; stazione (codice della stazione monitorata a cui si riferisce la riga); direzione (partenza o arrivo dalla stazione); numero_treno; controparte (capolinea di origine o destinazione); origine e destinazione (capolinea della corsa, quando disponibili); orario_programmato e orario_reale; ritardo_min (negativo = anticipo); stato (effettuato, soppresso, parziale = soppressione parziale con la stazione non servita, nd = dato non disponibile); via (percorso dei treni da e per Milano); provvedimento e tipo_treno (codici grezzi ViaggiaTreno); parziale (1 = soppressione parziale); stimato (1 = ritardo stimato dall’ultimo rilevamento); fermate_soppresse (fermate non effettuate, separate da |); motivo_ritardo. Citare: “elaborazione di Luca Bonzanni su dati ViaggiaTreno”"),
       el("p", { class: "fonte" }, "Il codice che raccoglie ed elabora i dati è pubblico: ", el("a", { href: "https://github.com/lucabonzanni/monitor-treni-bergamo", text: "codice e dati su GitHub" }))));
