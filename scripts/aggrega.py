@@ -177,6 +177,10 @@ def unifica(righe, stazioni, regole):
         vie = Counter(r.get("via") for r in rows if r.get("via") and r["via"] != "-").most_common(1)
         u["via"] = vie[0][0] if vie else (rif.get("via") or "")
         u["_direttrice"] = direttrice(da, a, regole, u["via"], u["numero_treno"])
+        # soppressione parziale: i capolinea riportati sono quelli accorciati (es. Montello Gorlago, Verdello Dalmine) e non
+        # corrispondono a nessuna regola. Si riprova con il capolinea del tabellone della stazione (controparte) + la stazione stessa
+        if u["_direttrice"] == ALTRE and u["_ctrp"] and stazione_vt:
+            u["_direttrice"] = direttrice(u["_ctrp"], stazione_vt, regole, u["via"], u["numero_treno"])
         unita.append(u)
     return unita
 
