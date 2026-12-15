@@ -148,7 +148,9 @@ const colori = () => LEG.map(l => css(l.css));
 /* indicatori mostrati in ciascun grafico: all'inizio solo il primo; si aggiungono e si tolgono con i pulsanti */
 const ATTIVE = { andamento: new Set([0]), giorni: new Set([0]), direttrici: new Set([0]) };
 const serieAttive = k => LEG.map((l, i) => ({ l, i })).filter(x => ATTIVE[k].has(x.i));
-const testoValore = (s, l) => fp(s[l.campo]) + (s[l.base] ? " (" + s[l.n] + "/" + s[l.base] + ")" : "");
+/* es. "21,4% (208 su 972 corse effettuate)": i ritardi sono calcolati sulle corse effettuate, le soppressioni sulle programmate */
+const testoValore = (s, l) => fp(s[l.campo]) + (s[l.base] ? " (" + f0(s[l.n]) + " su " + f0(s[l.base]) + " " +
+  (l.base === "effettuate" ? pl(s[l.base], "corsa effettuata", "corse effettuate") : pl(s[l.base], "corsa programmata", "corse programmate")) + ")" : "");
 
 function lineaAndamento(plot, gg) {
   if (gg.length < 2) { messaggio(plot, "Servono almeno due giorni di dati per disegnare l’andamento."); return; }
@@ -194,7 +196,7 @@ function barreVerticali(plot, cats, righe, extra) {
         tooltip: tooltipBase({
           callbacks: {
             title: items => items.length ? righe[items[0].dataIndex].nome : "",
-            label: it => " " + it.dataset.label + ": " + fp(it.parsed.y),
+            label: it => " " + it.dataset.label + ": " + testoValore(righe[it.dataIndex], LEG[it.dataset.legIdx]),
             afterBody: items => items.length ? [extra(righe[items[0].dataIndex])] : []
           }
         })
@@ -222,8 +224,7 @@ function barreOrizzontali(plot, righe) {
         tooltip: tooltipBase({
           callbacks: {
             title: items => items.length ? righe[items[0].dataIndex].direttrice : "",
-            label: it => " " + it.dataset.label + ": " + fp(it.parsed.x),
-            afterBody: items => items.length ? [f0(righe[items[0].dataIndex].programmate) + " " + pl(righe[items[0].dataIndex].programmate, "corsa programmata", "corse programmate")] : []
+            label: it => " " + it.dataset.label + ": " + testoValore(righe[it.dataIndex], LEG[it.dataset.legIdx])
           }
         })
       },
@@ -570,7 +571,7 @@ function disegnaPeriodo() {
   scheda(ids[1], {
     id: "g-giorni", chiave: "giorni", titolo: "Disservizi per giorno della settimana", legenda: true,
     desc: "Sono riepilogati solo i giorni completi (il giorno in corso viene escluso). Il numero di giorni osservati compare nell’etichetta (cliccando su ciascun indicatore è possibile selezionarlo o deselezionarlo).",
-    disegna: plot => barreVerticali(plot, dw.map(d => piccolo() ? NOMI_CORTI[d.nome] : d.nome), dw, d => `${d.giorni_osservati} ${pl(d.giorni_osservati, "giorno osservato", "giorni osservati")}, ${f0(d.programmate)} ${pl(d.programmate, "corsa", "corse")}`),
+    disegna: plot => barreVerticali(plot, dw.map(d => piccolo() ? NOMI_CORTI[d.nome] : d.nome), dw, d => `${d.giorni_osservati} ${pl(d.giorni_osservati, "giorno osservato", "giorni osservati")}`),
     tabella: () => ({
       ordina: true, chiavi: dw.map((d, i) => i),
       head: ["Giorno", "Giorni osservati", "Corse programmate", "% ritardi di almeno 5’", "% ritardi di almeno 15’", "% soppresse", "% soppresse in parte", "Ritardo medio (’)"],
