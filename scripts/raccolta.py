@@ -46,6 +46,7 @@ CARTELLA = Path(os.environ.get("CARTELLA_CORSE", "docs/dati/corse"))
 OFFSET_TABELLE_MIN = (-30, 0, 45, 90, 135)  # a che ora "guardiamo" le tabelle, rispetto ad adesso
 ANTICIPO_DETTAGLIO_MIN = 10   # chiediamo il dettaglio dai 10 minuti prima dell'orario previsto
 SCADENZA_ORE = 6              # dopo 6 ore senza dati definitivi il treno diventa "nd"
+SOGLIA_GIRO_COMPLETO = 0.8    # quota di tabelle lette sotto la quale il giro è segnalato come parziale
 MAX_DETTAGLI = 80             # limite di richieste di dettaglio per esecuzione
 ATTESA_STIMA_MIN = 30         # minuti oltre l'arrivo atteso, dopo i quali un capolinea non registrato viene stimato
 MAX_RICONTROLLI = 24          # limite di riletture di corse già effettuate (per cogliere soppressioni parziali tardive)
@@ -223,13 +224,19 @@ def scrivi_atomico(percorso, testo):
 _PERICOLOSI = ("=", "+", "@", "\t", "\r")
 
 
+def _pericoloso(v):
+    """Testo che Excel potrebbe interpretare come formula. Restano com'erano il trattino da solo (segnaposto "nessun dato")
+    e i numeri negativi (i ritardi negativi sono anticipi, per esempio -2)."""
+    return v.startswith(_PERICOLOSI) or (v.startswith("-") and v != "-" and not v[1:].replace(".", "", 1).isdigit())
+
+
 def proteggi(v):
-    """Excel interpreta come formula un testo che inizia con = + @: si antepone un apice (visibile solo nel file .csv)."""
-    return "'" + v if v.startswith(_PERICOLOSI) else v
+    """Excel interpreta come formula un testo che inizia con = + - @: si antepone un apice (visibile solo nel file .csv)."""
+    return "'" + v if _pericoloso(v) else v
 
 
 def ripristina(v):
-    return v[1:] if v.startswith("'") and v[1:].startswith(_PERICOLOSI) else v
+    return v[1:] if v.startswith("'") and _pericoloso(v[1:]) else v
 
 
 # ------------------------------------------------------------------ archivio CSV
@@ -515,6 +522,7 @@ def aggiorna_da_dettaglio(riga, d, adesso_ms):
 
 # ------------------------------------------------------------------ programma principale
 def esegui(adesso=None):
+    inizio_giro = time.monotonic()
     adesso = adesso or datetime.now(RM)
     adesso_ms = int(adesso.timestamp() * 1000)
     adesso_iso = adesso.replace(microsecond=0).isoformat()
@@ -613,9 +621,21 @@ def esegui(adesso=None):
             scaduti += 1
 
     file_modificati = arch.salva()
-    # segnala che il giro è andato a buon fine (la pagina mostra quest'ora come "ultimo aggiornamento")
+    # segnala che il giro è andato a buon fine (la pagina mostra quest'ora come "ultimo aggiornamento").
+    # Un giro è "completo" se ha letto almeno l'80% delle tabelle previste; se è parziale la pagina lo segnala,
+    # e "ultima_completa" conserva l'ora dell'ultimo giro completo.
+    totali = len(OFFSET_TABELLE_MIN) * 2 * len(STAZIONI)
+    completo = tabelle_ok >= SOGLIA_GIRO_COMPLETO * totali
+    ultima_completa = adesso_iso if completo else ""
+    if not completo:
+        try:
+            ultima_completa = json.loads((CARTELLA.parent / "stato.json").read_text(encoding="utf-8")).get("ultima_completa", "")
+        except (OSError, ValueError):
+            pass
     scrivi_atomico(CARTELLA.parent / "stato.json", json.dumps(
-        {"ultima_raccolta": adesso_iso, "tabelle_lette": tabelle_ok, "tabelle_totali": len(OFFSET_TABELLE_MIN) * 2 * len(STAZIONI)},
+        {"ultima_raccolta": adesso_iso, "tabelle_lette": tabelle_ok, "tabelle_totali": totali,
+         "tabelle_per_stazione": per_stazione, "ultima_completa": ultima_completa,
+         "durata_s": round(time.monotonic() - inizio_giro)},
         separators=(",", ":")))
     print("Tabelle lette per stazione: " + ", ".join(f"{n} {k}/{len(OFFSET_TABELLE_MIN) * 2}" for n, k in per_stazione.items()))
     print(f"Tabelle lette: {tabelle_ok}/{len(OFFSET_TABELLE_MIN) * 2 * len(STAZIONI)} | treni visti: {viste} | nuovi: {nuovi} | "

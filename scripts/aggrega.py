@@ -88,13 +88,19 @@ def direttrice(da, a, regole, via="", numero=""):
 _PERICOLOSI = ("=", "+", "@", "\t", "\r")
 
 
+def _pericoloso(v):
+    """Testo che Excel potrebbe interpretare come formula. Restano com'erano il trattino da solo (segnaposto "nessun dato")
+    e i numeri negativi (i ritardi negativi sono anticipi, per esempio -2)."""
+    return v.startswith(_PERICOLOSI) or (v.startswith("-") and v != "-" and not v[1:].replace(".", "", 1).isdigit())
+
+
 def proteggi(v):
-    """Excel interpreta come formula un testo che inizia con = + @: si antepone un apice (solo nel file .csv scaricabile)."""
-    return "'" + v if v.startswith(_PERICOLOSI) else v
+    """Excel interpreta come formula un testo che inizia con = + - @: si antepone un apice (solo nel file .csv scaricabile)."""
+    return "'" + v if _pericoloso(v) else v
 
 
 def ripristina(v):
-    return v[1:] if v.startswith("'") and v[1:].startswith(_PERICOLOSI) else v
+    return v[1:] if v.startswith("'") and _pericoloso(v[1:]) else v
 
 
 def leggi_corse(stazioni):

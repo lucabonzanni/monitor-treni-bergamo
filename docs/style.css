@@ -70,6 +70,7 @@ html, body { overflow-x: clip; }
 header h1 { font-size: 3.1rem; line-height: 1.02; margin: 10px 0 14px; max-width: 760px; }
 header h1 em { font-style: normal; color: var(--accent); }
 header .sub { color: var(--ink2); font-size: 1.25rem; margin: 0 0 18px; max-width: 720px; }
+.stamp .avviso { font-style: normal; font-weight: 600; color: var(--c3); }
 .stamp { font-family: "Lora", Georgia, "Times New Roman", serif; font-style: italic; color: var(--ink2); font-size: .95rem; margin: 0 0 12px; }
 .toolbar { margin: 4px 0 14px; }
 .share { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 18px; }
