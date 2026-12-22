@@ -21,6 +21,7 @@ function sv(tag, attrs, ...kids) {
 }
 const css = v => getComputedStyle(document.documentElement).getPropertyValue(v).trim();
 const NOTA_DISS = "* Quota delle corse con ritardi di almeno 15’ o soppressioni parziali o totali (in linea con la metodologia applicata per il “bonus pendolari”)";
+const NOTA_PCT = "Le percentuali non vanno sommate: i ritardi sono calcolati sulle corse effettuate; le soppressioni e l’incidenza dei disservizi sulle corse programmate. Le corse con più problemi sono contate una volta sola";
 /* Principali scioperi del periodo analizzato: da aggiornare a mano, un testo unico (anche vuoto "" per non mostrare la nota) */
 const SCIOPERI = "20-21 novembre 2026; 3-4 dicembre 2026";
 const notaScioperi = () => SCIOPERI ? el("p", { class: "fonte" }, el("strong", { text: "Principali scioperi del periodo analizzato: " }), SCIOPERI) : null;
@@ -451,7 +452,7 @@ function disegnaOggi() {
       tile("Con ritardo di almeno 15’", f0(rit15), sulleEffettuate(rit15), "c2")),
     coppie(tile("Soppressioni totali", f0(sop), suCorse(sop), "c3"),
       tile("Soppressioni parziali", f0(par), suCorse(par), "c4"))));
-  box.append(el("p", { class: "fonte" }, NOTA_DISS));
+  box.append(el("p", { class: "fonte" }, NOTA_DISS, el("br"), NOTA_PCT));
   box.append(el("p", { class: "fonte nota-staz" }, el("em", { text: "Sono riportate le stazioni di Bergamo, Treviglio e Ponte San Pietro perché da esse transitano tutti i treni che interessano la provincia di Bergamo" })));
   let soloAnomalie = false, dirTab = "tutti", stazSel = "tutte", cercaNum = "";
   const wrap = el("div", { class: "sc" });
@@ -533,7 +534,7 @@ function disegnaPeriodo() {
     tile("Ritardi di almeno 15’", fp(T.pct_ritardi_15), `${f0(T.n_ritardi_15)} su ${f0(T.effettuate)} ${pl(T.effettuate, "corsa effettuata", "corse effettuate")}`, "c2")),
     coppie(tile("Soppressioni totali", fp(T.pct_soppresse), `${f0(T.soppresse)} su ${f0(T.programmate)} ${pl(T.programmate, "corsa programmata", "corse programmate")}`, "c3"),
     tile("Soppressioni parziali", fp(T.pct_sopp_parziali), `${f0(T.sopp_parziali)} su ${f0(T.programmate)} ${pl(T.programmate, "corsa programmata", "corse programmate")}`, "c4")));
-  kpi.append(el("p", { class: "fonte" }, NOTA_DISS,
+  kpi.append(el("p", { class: "fonte" }, NOTA_DISS, el("br"), NOTA_PCT,
     T.stimate ? [el("br"), el("em", { text: `Di cui con ritardo stimato dall’ultimo rilevamento: ${f0(T.stimate)} (vedi Metodologia)` })] : null,
     T.nd ? [el("br"), `Corse non classificabili (dato non disponibile): ${f0(T.nd)}. Sono escluse dai calcoli`] : null));
   kpi.append(notaScioperi());
